@@ -25,7 +25,6 @@ const Navbar = ({ theme, setTheme, isAdminLoggedIn, setIsAdminLoggedIn }) => {
         <li><NavLink to="/">Home</NavLink></li>
         <li><NavLink to="/member">Member</NavLink></li>
         <li><NavLink to="/payment">Payment</NavLink></li>
-        <li><NavLink to="/event">Events</NavLink></li>
         <li><NavLink to="/expense">Expenses</NavLink></li>
 
         {!isAdminLoggedIn && <li><NavLink to="/login">Admin Login</NavLink></li>}
