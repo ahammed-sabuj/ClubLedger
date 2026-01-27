@@ -1,170 +1,226 @@
 import { useNavigate, useOutletContext } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const Dashboard = () => {
   const navigate = useNavigate();
   const { theme } = useOutletContext();
+  const isDark = theme === "dark";
 
-  // LocalStorage থেকে initial load
-  const storedMembers = JSON.parse(localStorage.getItem("members")) || [];
-  const storedIncome = Number(localStorage.getItem("income")) || 0;
-  const storedExpense = Number(localStorage.getItem("expense")) || 0;
+  /* ===== LocalStorage Load ===== */
+  const [members, setMembers] = useState(
+    JSON.parse(localStorage.getItem("members")) || []
+  );
+  const [payments, setPayments] = useState(
+    JSON.parse(localStorage.getItem("payments")) || []
+  );
+  const [expense, setExpense] = useState(
+    Number(localStorage.getItem("expense")) || 0
+  );
 
-  const [members, setMembers] = useState(storedMembers);
-  const [form, setForm] = useState({ name: "", mobile: "", email: "" });
-  const [income, setIncome] = useState(storedIncome);
-  const [expense, setExpense] = useState(storedExpense);
-  const [incomeInput, setIncomeInput] = useState("");
   const [expenseInput, setExpenseInput] = useState("");
   const [showAllMembers, setShowAllMembers] = useState(false);
+  const [form, setForm] = useState({ name: "", mobile: "", email: "" });
 
-  // Save to localStorage on change
-  useEffect(() => {
-    localStorage.setItem("members", JSON.stringify(members));
-    localStorage.setItem("income", income);
-    localStorage.setItem("expense", expense);
-  }, [members, income, expense]);
+  /* ===== Calculations ===== */
+  const approvedIncome = useMemo(() => {
+    return payments
+      .filter(p => p.status === "approved")
+      .reduce((acc, curr) => acc + Number(curr.amount), 0);
+  }, [payments]);
 
+  const balance = approvedIncome - expense;
+
+  /* ===== Persist Data ===== */
+  useEffect(() => localStorage.setItem("members", JSON.stringify(members)), [members]);
+  useEffect(() => localStorage.setItem("payments", JSON.stringify(payments)), [payments]);
+  useEffect(() => localStorage.setItem("expense", expense), [expense]);
+
+  /* ===== Actions ===== */
   const handleLogout = () => {
     localStorage.removeItem("isAdminLoggedIn");
     navigate("/login");
   };
 
   const addMember = () => {
-    if (!form.name || !form.mobile || !form.email) {
-      alert("সব field পূরণ করো");
-      return;
-    }
-    setMembers([...members, form]);
+    if (!form.name || !form.mobile || !form.email) return alert("সব ফিল্ড পূরণ করো");
+    setMembers(prev => [...prev, form]);
     setForm({ name: "", mobile: "", email: "" });
   };
 
   const deleteMember = (index) => {
-    setMembers(members.filter((_, i) => i !== index));
+    if (window.confirm("মেম্বারটি ডিলিট করতে চান?")) {
+      setMembers(prev => prev.filter((_, i) => i !== index));
+    }
   };
 
-  const addIncome = () => {
-    const value = Number(incomeInput);
-    if (!value || value <= 0) return alert("সঠিক আয় সংখ্যা লিখুন");
-    setIncome(income + value);
-    setIncomeInput("");
+  const handleStatus = (id, status) => {
+    setPayments(prev => prev.map(p => (p.id === id ? { ...p, status } : p)));
   };
 
   const addExpense = () => {
     const value = Number(expenseInput);
     if (!value || value <= 0) return alert("সঠিক খরচ সংখ্যা লিখুন");
-    setExpense(expense + value);
+    setExpense(prev => prev + value);
     setExpenseInput("");
   };
 
-  const balance = income - expense;
+  const pendingPayments = payments.filter(p => p.status === "pending");
 
   return (
-    <div className={`min-h-screen flex justify-center ${theme === "light" ? "bg-gray-100 text-gray-800" : "bg-gray-900 text-white"}`}>
-      <div className="w-full max-w-6xl px-4 sm:px-6 md:px-8 py-6 md:py-8">
+    <div className={`min-h-screen transition-all duration-300 ${isDark ? "bg-[#0f172a] text-slate-200" : "bg-gray-100 text-gray-800"}`}>
+      <div className="max-w-[1400px] mx-auto p-6 md:p-10">
 
         {/* HEADER */}
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold">Admin Dashboard</h1>
-          <button onClick={handleLogout} className="btn btn-sm btn-error">Logout</button>
+        <div className={`flex flex-col md:flex-row justify-between items-center p-8 mb-8 border ${isDark ? "bg-slate-800 border-slate-700 shadow-xl" : "bg-white border-gray-200 shadow-sm"}`}>
+          <div className="text-center md:text-left">
+            <h1 className="text-3xl font-black uppercase tracking-tighter">Admin Dashboard</h1>
+            <p className={`text-xs mt-1 font-bold ${isDark ? "text-slate-400" : "text-gray-500"}`}>PANEL CONTROL & FINANCIAL OVERVIEW</p>
+          </div>
+          <button onClick={handleLogout} className="mt-4 md:mt-0 btn btn-error btn-square w-32 font-bold">LOGOUT</button>
         </div>
 
-        {/* CARDS */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-          <ColorCard title="Members" value={members.length} gradient="from-indigo-500 to-purple-500" />
-          <ColorCard title="Income" value={`৳ ${income}`} gradient="from-green-500 to-emerald-500" />
-          <ColorCard title="Expense" value={`৳ ${expense}`} gradient="from-orange-500 to-red-500" />
-          <ColorCard title="Balance" value={`৳ ${balance}`} gradient="from-cyan-500 to-blue-500" />
+        {/* STATS */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
+          <StatBox title="Total Members" value={members.length} border="border-indigo-500" isDark={isDark} />
+          <StatBox title="Approved Income" value={`৳ ${approvedIncome}`} border="border-emerald-500" isDark={isDark} />
+          <StatBox title="Total Expense" value={`৳ ${expense}`} border="border-rose-500" isDark={isDark} />
+          <StatBox title="Net Balance" value={`৳ ${balance}`} border="border-cyan-500" isDark={isDark} />
         </div>
 
-        {/* ADD MEMBER */}
-        <Section theme={theme} title="Add Member" className="mt-6">
-          <div className="flex flex-col gap-3 mb-3">
-            <Input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <Input placeholder="Mobile" value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} />
-            <Input placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          </div>
-          <div className="flex flex-col items-center gap-2 mt-4">
-            <button onClick={addMember} className="btn btn-primary w-1/4">Add Member</button>
-            {/* SEE ALL MEMBERS BUTTON ALWAYS SHOW */}
-            <button onClick={() => setShowAllMembers(!showAllMembers)} className="btn btn-secondary w-1/4">
-              {showAllMembers ? "Hide All Members" : "See All Members"}
-            </button>
-          </div>
-        </Section>
+        {/* MAIN GRID */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
-        {/* MEMBER LIST */}
-        {showAllMembers && (
-          <Section theme={theme} title="Member List" className="mt-6">
-            {members.length === 0 ? (
-              <p className="text-sm opacity-70">No members added</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="table table-sm w-full">
+          {/* LEFT */}
+          <div className="lg:col-span-8 space-y-8">
+
+            {/* Pending Approval */}
+            <Section title="Pending Approval Requests" theme={theme}>
+              {pendingPayments.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="table w-full border-collapse">
+                    <thead>
+                      <tr className={`border-b-2 ${isDark ? "border-slate-700 text-slate-400" : "border-gray-200 text-gray-600"}`}>
+                        <th className="py-4 px-2 text-xs uppercase">Member</th>
+                        <th className="text-xs uppercase">Amount</th>
+                        <th className="text-xs uppercase">TrxID</th>
+                        <th className="text-xs uppercase text-center">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pendingPayments.map(p => (
+                        <tr key={p.id} className={`border-b ${isDark ? "border-slate-700/50 hover:bg-slate-700/30" : "border-gray-100 hover:bg-gray-50"}`}>
+                          <td className="py-4 px-2 font-bold">{p.member}</td>
+                          <td className="text-emerald-500 font-black">৳{p.amount}</td>
+                          <td className="font-mono text-xs opacity-60">{p.trxId}</td>
+                          <td className="flex justify-center gap-2 py-4">
+                            <button onClick={() => handleStatus(p.id, "approved")} className="btn btn-success btn-xs rounded-none px-3">Approve</button>
+                            <button onClick={() => handleStatus(p.id, "rejected")} className="btn btn-error btn-xs rounded-none px-3">Reject</button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="text-center py-10 opacity-40 italic font-medium">No pending requests available.</div>
+              )}
+            </Section>
+
+            {/* Member List */}
+            {showAllMembers && (
+              <Section title="Registered Member List" theme={theme}>
+                <table className="table w-full">
                   <thead>
-                    <tr>
+                    <tr className={`border-b-2 ${isDark ? "border-slate-700 text-slate-400" : "border-gray-200 text-gray-600"}`}>
                       <th>#</th>
                       <th>Name</th>
                       <th>Mobile</th>
-                      <th>Email</th>
-                      <th></th>
+                      <th className="text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {members.map((m, i) => (
-                      <tr key={i}>
+                      <tr key={i} className="border-b">
                         <td>{i + 1}</td>
-                        <td>{m.name}</td>
-                        <td>{m.mobile}</td>
-                        <td>{m.email}</td>
-                        <td>
-                          <button onClick={() => deleteMember(i)} className="btn btn-xs btn-error">Delete</button>
+                        <td className="font-bold uppercase">{m.name}</td>
+                        <td className="font-mono">{m.mobile}</td>
+                        <td className="text-center">
+                          <button onClick={() => deleteMember(i)} className="text-rose-500 text-xs font-bold uppercase hover:underline">Delete</button>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </Section>
             )}
-          </Section>
-        )}
-
-        {/* UPDATE FINANCE */}
-        <Section theme={theme} title="Update Finance" className="mt-6">
-          <div className="flex flex-col md:flex-row gap-3 mb-3">
-            <div className="flex gap-2 items-center">
-              <Input placeholder="Add Income" value={incomeInput} onChange={(e) => setIncomeInput(e.target.value)} />
-              <button onClick={addIncome} className="btn btn-success btn-sm px-2 py-1">Add</button>
-            </div>
-            <div className="flex gap-2 items-center">
-              <Input placeholder="Add Expense" value={expenseInput} onChange={(e) => setExpenseInput(e.target.value)} />
-              <button onClick={addExpense} className="btn btn-error btn-sm px-2 py-1">Add</button>
-            </div>
           </div>
-        </Section>
 
+          {/* RIGHT */}
+          <div className="lg:col-span-4 space-y-8">
+
+            <Section title="Manage Members" theme={theme}>
+              <Field label="Full Name" isDark={isDark}>
+                <SquareInput isDark={isDark} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+              </Field>
+              <Field label="Mobile" isDark={isDark}>
+                <SquareInput isDark={isDark} value={form.mobile} onChange={e => setForm({ ...form, mobile: e.target.value })} />
+              </Field>
+              <Field label="Email" isDark={isDark}>
+                <SquareInput isDark={isDark} value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+              </Field>
+              <button onClick={addMember} className="btn btn-primary rounded-none w-full font-bold uppercase mt-4">Add Member</button>
+              <button onClick={() => setShowAllMembers(!showAllMembers)} className="btn btn-outline rounded-none text-xs w-full mt-2">
+                {showAllMembers ? "Hide Member List" : "Show All Members"}
+              </button>
+            </Section>
+
+            <Section title="Finance Control" theme={theme}>
+              <Field label="Add Expense" isDark={isDark}>
+                <SquareInput isDark={isDark} value={expenseInput} onChange={e => setExpenseInput(e.target.value)} />
+              </Field>
+              <button onClick={addExpense} className="btn btn-error rounded-none w-full font-bold uppercase mt-4">Add Expense</button>
+            </Section>
+
+          </div>
+        </div>
       </div>
     </div>
   );
 };
 
+/* ===== UI Components ===== */
+const StatBox = ({ title, value, border, isDark }) => (
+  <div className={`p-6 border-l-4 ${border} shadow-md ${isDark ? "bg-slate-800 text-white" : "bg-white text-gray-800"}`}>
+    <p className="text-[10px] font-black uppercase tracking-widest opacity-60">{title}</p>
+    <h2 className="text-2xl font-black mt-1">{value}</h2>
+  </div>
+);
+
+const Section = ({ title, children, theme }) => (
+  <div className={`p-8 border shadow-lg ${theme === "dark" ? "bg-slate-800 border-slate-700" : "bg-white border-gray-200"}`}>
+    <h2 className="text-lg font-black uppercase tracking-widest mb-8 flex items-center gap-2">
+      <span className="w-2 h-2 bg-blue-600"></span> {title}
+    </h2>
+    {children}
+  </div>
+);
+
+const Field = ({ label, isDark, children }) => (
+  <div className="mb-4">
+    <label className={`block mb-2 text-[10px] font-black uppercase tracking-[0.2em] ${isDark ? "text-slate-500" : "text-gray-400"}`}>{label}</label>
+    {children}
+  </div>
+);
+
+const SquareInput = ({ isDark, ...props }) => (
+  <input
+    {...props}
+    className={`w-full h-12 px-4 border-2 font-bold outline-none ${
+      isDark
+        ? "bg-slate-900 border-slate-700 text-white focus:border-blue-500"
+        : "bg-gray-50 border-gray-200 text-gray-900 focus:border-black"
+    }`}
+  />
+);
+
 export default Dashboard;
-
-/* ===== COMPONENTS ===== */
-const ColorCard = ({ title, value, gradient }) => (
-  <div className={`rounded-xl shadow-md text-white bg-gradient-to-r ${gradient} flex flex-col justify-center items-center p-4`} style={{ minHeight: "100px" }}>
-    <p className="text-xs opacity-80">{title}</p>
-    <h2 className="text-xl font-bold mt-2">{value}</h2>
-  </div>
-);
-
-const Section = ({ title, children, theme, className }) => (
-  <div className={`${theme === "light" ? "bg-white" : "bg-gray-800"} rounded-xl mb-6 ${className || ""}`}>
-    <h2 className="font-semibold mb-3 pt-2">{title}</h2>
-    <div className="p-4">{children}</div>
-  </div>
-);
-
-const Input = (props) => (
-  <input {...props} className="input input-sm input-bordered w-full" />
-);
